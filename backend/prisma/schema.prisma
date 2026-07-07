@@ -1,0 +1,584 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  PLATFORM_ADMIN
+  SCHOOL_ADMIN
+  ADVISOR
+  ORG_ADMIN
+  MEMBER
+}
+
+enum SchoolStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum OrgType {
+  STUDENT_UNION
+  CLUB
+  ASSOCIATION
+  OTHER
+}
+
+enum OrgStatus {
+  ACTIVE
+  INACTIVE
+  PENDING
+}
+
+enum MemberStatus {
+  ACTIVE
+  INACTIVE
+  GRADUATED
+}
+
+enum ActivityStatus {
+  DRAFT
+  PENDING_APPROVAL
+  PUBLISHED
+  ONGOING
+  COMPLETED
+  CANCELLED
+}
+
+enum RegistrationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+  LEAVE_REQUESTED
+  LEAVE_APPROVED
+}
+
+enum NewsStatus {
+  DRAFT
+  PENDING_APPROVAL
+  PUBLISHED
+  ARCHIVED
+}
+
+enum AnnouncementStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum AssessmentCycleStatus {
+  DRAFT
+  ACTIVE
+  CLOSED
+  PUBLISHED
+}
+
+enum AssessmentSubmissionStatus {
+  DRAFT
+  SELF_SUBMITTED
+  COLLEGE_REVIEWED
+  SCHOOL_CONFIRMED
+  PUBLISHED
+}
+
+enum AssessmentGrade {
+  EXCELLENT
+  GOOD
+  QUALIFIED
+  UNQUALIFIED
+}
+
+enum AssessmentTargetType {
+  ORGANIZATION
+  DEPARTMENT
+  CADRE
+  ADVISOR
+}
+
+enum AssessmentAwardLevel {
+  SCHOOL
+  PROVINCIAL
+  NATIONAL
+}
+
+enum FileVisibility {
+  PUBLIC
+  MEMBERS
+  ADMIN_ONLY
+}
+
+enum NotificationType {
+  SYSTEM
+  ACTIVITY
+  APPROVAL
+  ANNOUNCEMENT
+}
+
+model School {
+  id                      String       @id @default(uuid())
+  name                    String
+  code                    String       @unique
+  domain                  String?      @unique
+  logo                    String?
+  status                  SchoolStatus @default(ACTIVE)
+  requireActivityApproval Boolean      @default(true) @map("require_activity_approval")
+  requireNewsApproval     Boolean      @default(true) @map("require_news_approval")
+  createdAt               DateTime     @default(now())
+  updatedAt               DateTime     @updatedAt
+
+  organizations   Organization[]
+  users           User[]
+  announcements   SchoolAnnouncement[]
+  assessmentCycles AssessmentCycle[]
+
+  @@map("schools")
+}
+
+enum JoinApplicationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model Organization {
+  id           String    @id @default(uuid())
+  schoolId     String
+  name         String
+  slug         String
+  type         OrgType   @default(CLUB)
+  description  String?   @db.Text
+  logo         String?
+  theme        Json?
+  customDomain String?   @unique
+  currentTerm  String?
+  status       OrgStatus @default(ACTIVE)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  school     School               @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  members    OrganizationMember[]
+  activities Activity[]
+  news           News[]
+  newsCategories NewsCategory[]
+  files      File[]
+  fileCategories FileCategory[]
+  handovers  Handover[]
+  joinApplications JoinApplication[]
+  departments OrgDepartment[]
+  positions   OrgPosition[]
+  assessmentSubmissions AssessmentSubmission[]
+  carouselSlides      OrgCarouselSlide[]
+
+  @@unique([schoolId, slug])
+  @@index([schoolId])
+  @@map("organizations")
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  phone     String?  @unique
+  studentId String?  @map("student_id")
+  idCard    String?  @map("id_card")
+  faculty   String?  @map("faculty")
+  grade     String?  @map("grade")
+  password  String
+  name      String
+  avatar    String?
+  role      Role     @default(MEMBER)
+  schoolId  String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  school              School?                @relation(fields: [schoolId], references: [id])
+  orgMemberships      OrganizationMember[]
+  activityRegs        ActivityRegistration[]
+  activityCheckIns    ActivityCheckIn[]
+  uploadedFiles       File[]
+  notifications       Notification[]
+  schoolAnnouncements SchoolAnnouncement[]
+  assessmentReviewLogs AssessmentReviewLog[]
+
+  @@unique([schoolId, studentId])
+  @@index([schoolId])
+  @@map("users")
+}
+
+model OrganizationMember {
+  id             String       @id @default(uuid())
+  organizationId String
+  userId         String
+  role           Role         @default(MEMBER)
+  department     String?
+  position       String?
+  bio            String?      @db.Text
+  joinedAt       DateTime     @default(now())
+  leftAt         DateTime?
+  status         MemberStatus @default(ACTIVE)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, userId])
+  @@index([organizationId])
+  @@index([userId])
+  @@map("organization_members")
+}
+
+model OrgDepartment {
+  id             String   @id @default(uuid())
+  organizationId String
+  name           String
+  description    String?
+  sortOrder      Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  positions    OrgPosition[]
+
+  @@unique([organizationId, name])
+  @@index([organizationId])
+  @@map("org_departments")
+}
+
+model OrgPosition {
+  id             String   @id @default(uuid())
+  organizationId String
+  departmentId   String?
+  name           String
+  description    String?
+  sortOrder      Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  department   OrgDepartment? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+
+  @@unique([organizationId, name])
+  @@index([organizationId])
+  @@index([departmentId])
+  @@map("org_positions")
+}
+
+model Activity {
+  id              String         @id @default(uuid())
+  organizationId  String
+  schoolId        String
+  title           String
+  description     String?        @db.Text
+  location        String?
+  cover           String?
+  startTime       DateTime
+  endTime         DateTime
+  maxParticipants Int?
+  status          ActivityStatus @default(DRAFT)
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  organization  Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  registrations ActivityRegistration[]
+  checkIns      ActivityCheckIn[]
+
+  @@index([organizationId])
+  @@index([schoolId])
+  @@map("activities")
+}
+
+model ActivityRegistration {
+  id          String             @id @default(uuid())
+  activityId  String
+  userId      String
+  status      RegistrationStatus @default(PENDING)
+  leaveReason String?            @db.Text
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  activity Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([activityId, userId])
+  @@map("activity_registrations")
+}
+
+model ActivityCheckIn {
+  id         String   @id @default(uuid())
+  activityId String
+  userId     String
+  checkedAt  DateTime @default(now())
+  method     String   @default("qrcode")
+
+  activity Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([activityId, userId])
+  @@map("activity_check_ins")
+}
+
+model NewsCategory {
+  id             String   @id @default(uuid())
+  organizationId String
+  name           String
+  description    String?  @db.Text
+  sortOrder      Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  news         News[]
+
+  @@unique([organizationId, name])
+  @@index([organizationId])
+  @@map("news_categories")
+}
+
+model News {
+  id             String     @id @default(uuid())
+  organizationId String
+  schoolId       String
+  title          String
+  content        String     @db.LongText
+  cover          String?
+  category       String?
+  categoryId     String?
+  status         NewsStatus @default(DRAFT)
+  publishedAt    DateTime?
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  categoryRef  NewsCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId])
+  @@index([schoolId])
+  @@index([categoryId])
+  @@map("news")
+}
+
+model FileCategory {
+  id             String   @id @default(uuid())
+  organizationId String
+  name           String
+  description    String?  @db.Text
+  isArchive      Boolean  @default(false)
+  sortOrder      Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  files        File[]
+
+  @@unique([organizationId, name])
+  @@index([organizationId])
+  @@map("file_categories")
+}
+
+model File {
+  id             String         @id @default(uuid())
+  organizationId String
+  schoolId       String
+  name           String
+  url            String
+  mimeType       String?
+  category       String?
+  categoryId     String?
+  description    String?        @db.Text
+  archived       Boolean        @default(false)
+  term           String?
+  storagePath    String?
+  size           Int
+  uploadedById   String
+  visibility     FileVisibility @default(MEMBERS)
+  createdAt      DateTime       @default(now())
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  uploadedBy   User          @relation(fields: [uploadedById], references: [id])
+  categoryRef  FileCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId])
+  @@index([schoolId])
+  @@index([categoryId])
+  @@map("files")
+}
+
+model Handover {
+  id             String    @id @default(uuid())
+  organizationId String
+  fromTerm       String
+  toTerm         String
+  summary        String?   @db.Text
+  dataSnapshot   Json?
+  completedAt    DateTime?
+  createdAt      DateTime  @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@map("handovers")
+}
+
+model JoinApplication {
+  id             String                @id @default(uuid())
+  organizationId String
+  name           String
+  email          String
+  phone          String?
+  department     String?
+  grade          String?
+  message        String?               @db.Text
+  status         JoinApplicationStatus @default(PENDING)
+  reviewNote     String?               @db.Text
+  createdAt      DateTime              @default(now())
+  reviewedAt     DateTime?
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([organizationId, status])
+  @@map("join_applications")
+}
+
+model Notification {
+  id        String           @id @default(uuid())
+  userId    String
+  title     String
+  content   String           @db.Text
+  type      NotificationType @default(SYSTEM)
+  read      Boolean          @default(false)
+  link      String?
+  createdAt DateTime         @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("notifications")
+}
+
+model SchoolAnnouncement {
+  id          String             @id @default(uuid())
+  schoolId    String             @map("school_id")
+  title       String
+  content     String             @db.LongText
+  status      AnnouncementStatus @default(DRAFT)
+  publishedAt DateTime?          @map("published_at")
+  createdById String?            @map("created_by_id")
+  createdAt   DateTime           @default(now()) @map("created_at")
+  updatedAt   DateTime           @updatedAt @map("updated_at")
+
+  school    School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  createdBy User?  @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([schoolId])
+  @@index([schoolId, status])
+  @@map("school_announcements")
+}
+
+model AssessmentCycle {
+  id           String                @id @default(uuid())
+  schoolId     String                @map("school_id")
+  name         String
+  academicYear String                @map("academic_year")
+  startDate    DateTime              @map("start_date")
+  endDate      DateTime              @map("end_date")
+  status       AssessmentCycleStatus @default(DRAFT)
+  publishedAt  DateTime?             @map("published_at")
+  createdAt    DateTime              @default(now()) @map("created_at")
+  updatedAt    DateTime              @updatedAt @map("updated_at")
+
+  school      School                 @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  submissions AssessmentSubmission[]
+
+  @@index([schoolId])
+  @@index([schoolId, status])
+  @@map("assessment_cycles")
+}
+
+model AssessmentSubmission {
+  id                String                     @id @default(uuid())
+  cycleId           String                     @map("cycle_id")
+  organizationId    String                     @map("organization_id")
+  targetType        AssessmentTargetType       @default(ORGANIZATION) @map("target_type")
+  targetMemberId    String?                    @map("target_member_id")
+  status            AssessmentSubmissionStatus @default(DRAFT)
+  summary           String?                    @db.Text
+  autoScore         Float?                     @map("auto_score")
+  manualFinanceScore Float?                    @default(0) @map("manual_finance_score")
+  reviewAdjustScore Float?                     @default(0) @map("review_adjust_score")
+  finalScore        Float?                     @map("final_score")
+  grade             AssessmentGrade?
+  rank              Int?
+  metricsSnapshot   Json?                      @map("metrics_snapshot")
+  scoreBreakdown    Json?                      @map("score_breakdown")
+  collegeComment    String?                    @db.Text @map("college_comment")
+  schoolComment     String?                    @db.Text @map("school_comment")
+  submittedAt       DateTime?                  @map("submitted_at")
+  collegeReviewedAt DateTime?                  @map("college_reviewed_at")
+  schoolConfirmedAt DateTime?                  @map("school_confirmed_at")
+  publishedAt       DateTime?                  @map("published_at")
+  createdAt         DateTime                   @default(now()) @map("created_at")
+  updatedAt         DateTime                   @updatedAt @map("updated_at")
+
+  cycle        AssessmentCycle       @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  organization Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  awards       AssessmentAward[]
+  reviewLogs   AssessmentReviewLog[]
+
+  @@unique([cycleId, organizationId, targetType, targetMemberId], map: "assessment_sub_cycle_org_target")
+  @@index([cycleId])
+  @@index([organizationId])
+  @@index([cycleId, status])
+  @@map("assessment_submissions")
+}
+
+model AssessmentAward {
+  id            String               @id @default(uuid())
+  submissionId  String               @map("submission_id")
+  title         String
+  level         AssessmentAwardLevel
+  attachmentUrl String?              @map("attachment_url")
+  description   String?              @db.Text
+  createdAt     DateTime             @default(now()) @map("created_at")
+
+  submission AssessmentSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+
+  @@index([submissionId])
+  @@map("assessment_awards")
+}
+
+model AssessmentReviewLog {
+  id           String   @id @default(uuid())
+  submissionId String   @map("submission_id")
+  step         String
+  action       String
+  comment      String?  @db.Text
+  reviewerId   String?  @map("reviewer_id")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  submission AssessmentSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  reviewer   User?                @relation(fields: [reviewerId], references: [id], onDelete: SetNull)
+
+  @@index([submissionId])
+  @@map("assessment_review_logs")
+}
+
+model OrgCarouselSlide {
+  id             String   @id @default(uuid())
+  organizationId String   @map("organization_id")
+  title          String?
+  subtitle       String?  @db.VarChar(500)
+  linkUrl        String?  @map("link_url") @db.VarChar(500)
+  imageUrl       String?  @map("image_url")
+  sortOrder      Int      @default(0) @map("sort_order")
+  enabled        Boolean  @default(true)
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@map("org_carousel_slides")
+}
